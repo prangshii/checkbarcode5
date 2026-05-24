@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+
+<title>PO Pair Checker</title>
+
+<script src="https://unpkg.com/@zxing/library@latest"></script>
+
+<style>
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+body{
+    background:black;
+    overflow:hidden;
+    font-family:Arial,sans-serif;
+}
+
+/* กล้อง */
+
+#video{
+
+    position:fixed;
+    inset:0;
+
+    width:100%;
+    height:100%;
+
+    object-fit:cover;
+
+    background:black;
+}
+
+/* overlay */
+
+.overlay{
+
+    position:fixed;
+    inset:0;
+
+    display:flex;
+    justify-content:center;
+    align-items:center;
+
+    pointer-events:none;
+}
+
+/* กรอบ scan */
+
+.scan-box{
+
+    width:88%;
+    height:170px;
+
+    position:relative;
+}
+
+/* มุม */
+
+.corner{
+
+    position:absolute;
+
+    width:60px;
+    height:60px;
+
+    border-color:#7CFC00;
+    border-style:solid;
+    border-width:0;
+}
+
+.tl{
+    top:0;
+    left:0;
+    border-top-width:6px;
+    border-left-width:6px;
+}
+
+.tr{
+    top:0;
+    right:0;
+    border-top-width:6px;
+    border-right-width:6px;
+}
+
+.bl{
+    bottom:0;
+    left:0;
+    border-bottom-width:6px;
+    border-left-width:6px;
+}
+
+.br{
+    bottom:0;
+    right:0;
+    border-bottom-width:6px;
+    border-right-width:6px;
+}
+
+/* เส้นแดงกลาง */
+
+.scan-line{
+
+    position:absolute;
+
+    top:50%;
+    left:0;
+
+    width:100%;
+    height:3px;
+
+    background:red;
+
+    transform:translateY(-50%);
+
+    box-shadow:0 0 10px red;
+}
+
+/* dark bg */
+
+.scan-box::before{
+
+    content:"";
+
+    position:absolute;
+    inset:0;
+
+    border-radius:14px;
+
+    box-shadow:
+    0 0 0 9999px rgba(0,0,0,0.38);
+}
+
+/* panel */
+
+.bottom{
+
+    position:fixed;
+
+    bottom:0;
+
+    width:100%;
+
+    padding:18px;
+
+    display:flex;
+    flex-direction:column;
+
+    gap:10px;
+
+    background:linear-gradient(
+        transparent,
+        rgba(0,0,0,0.92)
+    );
+}
+
+/* text */
+
+#status{
+
+    color:white;
+
+    text-align:center;
+
+    font-size:22px;
+    font-weight:bold;
+}
+
+#preview{
+
+    color:#ffeaa7;
+
+    text-align:center;
+
+    font-size:18px;
+
+    min-height:20px;
+}
+
+#result{
+
+    color:white;
+
+    text-align:center;
+
+    font-size:16px;
+
+    min-height:20px;
+}
+
+/* buttons */
+
+button{
+
+    border:none;
+
+    border-radius:18px;
+
+    padding:18px;
+
+    font-size:22px;
+    font-weight:bold;
+}
+
+/* ยิง */
+
+#scanBtn{
+
+    background:#00b894;
+    color:white;
+}
+
+/* flash */
+
+#flashBtn{
+
+    background:#fdcb6e;
+}
+
+/* summary */
+
+#summaryBtn{
+
+    background:#0984e3;
+    color:white;
+}
+
+/* modal */
+
+.modal{
+
+    position:fixed;
+    inset:0;
+
+    background:rgba(0,0,0,0.96);
+
+    display:none;
+
+    overflow:auto;
+
+    z-index:999;
+}
+
+.modal-content{
+
+    padding:20px;
+    color:white;
+}
+
+.card{
+
+    background:#222;
+
+    border-radius:14px;
+
+    padding:15px;
+
+    margin-bottom:12px;
+}
+
+.ok{
+    color:#55efc4;
+}
+
+.error{
+    color:#ff7675;
+}
+
+.po-list{
+
+    background:#1e272e;
+
+    border-radius:14px;
+
+    padding:15px;
+
+    line-height:1.8;
+}
+
+.closeBtn{
+
+    width:100%;
+
+    margin-top:20px;
+
+    background:#636e72;
+    color:white;
+}
+
+</style>
+</head>
+
+<body>
+
+<video id="video" autoplay playsinline></video>
+
+<!-- overlay -->
+
+<div class="overlay">
+
+    <div class="scan-box">
+
+        <div class="corner tl"></div>
+        <div class="corner tr"></div>
+        <div class="corner bl"></div>
+        <div class="corner br"></div>
+
+        <div class="scan-line"></div>
+
+    </div>
+
+</div>
+
+<!-- bottom -->
+
+<div class="bottom">
+
+    <div id="status">
+        รอยิงใบงาน
+    </div>
+
+    <div id="preview">
+        กำลังรอบาร์โค้ด...
+    </div>
+
+    <div id="result">
+        พร้อมใช้งาน
+    </div>
+
+    <button id="scanBtn">
+        🔴 กดยิง
+    </button>
+
+    <button id="flashBtn">
+        🔦 เปิดแฟลช
+    </button>
+
+    <button id="summaryBtn">
+        📋 สรุปผล
+    </button>
+
+</div>
+
+<!-- modal -->
+
+<div class="modal" id="summaryModal">
+
+    <div class="modal-content">
+
+        <h2>สรุปผล</h2>
+
+        <br>
+
+        <div id="summaryStats"></div>
+
+        <br>
+
+        <h3>รายการผิด</h3>
+
+        <div id="errorList"></div>
+
+        <br>
+
+        <h3>PO ที่ยิงเข้าระบบ</h3>
+
+        <div class="po-list" id="poList"></div>
+
+        <button class="closeBtn"
+        onclick="closeSummary()">
+
+            ปิด
+
+        </button>
+
+    </div>
+
+</div>
+
+<script>
+
+const video =
+document.getElementById("video");
+
+const previewText =
+document.getElementById("preview");
+
+const resultText =
+document.getElementById("result");
+
+const statusText =
+document.getElementById("status");
+
+const codeReader =
+new ZXing.BrowserMultiFormatReader();
+
+/* data */
+
+let currentWork = null;
+
+let scanResults = [];
+
+let allPO = [];
+
+let currentStream = null;
+
+let flashOn = false;
+
+/* realtime detect */
+
+let currentDetectedCode = "";
+
+let lastCommittedCode = "";
+
+let commitLock = false;
+
+/* camera */
+
+async function startCamera(){
+
+    try{
+
+        const stream =
+        await navigator.mediaDevices
+        .getUserMedia({
+
+            video:{
+
+                facingMode:{
+                    ideal:"environment"
+                },
+
+                width:{
+                    ideal:1920
+                },
+
+                height:{
+                    ideal:1080
+                }
+            },
+
+            audio:false
+        });
+
+        currentStream = stream;
+
+        video.srcObject = stream;
+
+        startDetect();
+
+    }catch(err){
+
+        alert("เปิดกล้องไม่สำเร็จ");
+
+        console.error(err);
+    }
+}
+
+/* detect only */
+
+function startDetect(){
+
+    codeReader.decodeFromVideoElementContinuously(
+
+        video,
+
+        (result,err)=>{
+
+            if(result){
+
+                currentDetectedCode =
+                result.text.trim();
+
+                previewText.innerHTML = `
+                    ${currentDetectedCode}
+                `;
+            }
+        }
+    );
+}
+
+/* manual commit */
+
+document.getElementById("scanBtn")
+.addEventListener("click", ()=>{
+
+    if(commitLock){
+        return;
+    }
+
+    if(!currentDetectedCode){
+
+        resultText.innerHTML =
+        "❌ ยังไม่พบบาร์โค้ด";
+
+        return;
+    }
+
+    // กันยิงซ้ำ
+
+    if(
+        currentDetectedCode
+        ===
+        lastCommittedCode
+    ){
+
+        resultText.innerHTML =
+        "⚠️ ยิงซ้ำ";
+
+        navigator.vibrate?.(200);
+
+        return;
+    }
+
+    commitLock = true;
+
+    setTimeout(()=>{
+
+        commitLock = false;
+
+    },700);
+
+    const code =
+    currentDetectedCode;
+
+    lastCommittedCode = code;
+
+    // ยิงใบงาน
+
+    if(currentWork === null){
+
+        currentWork = code;
+
+        statusText.innerHTML =
+        "รอยิงแท็ก";
+
+        resultText.innerHTML = `
+            📄 ${code}
+        `;
+
+        navigator.vibrate?.(60);
+
+    }else{
+
+        const isMatch =
+        currentWork === code;
+
+        scanResults.push({
+
+            work:currentWork,
+            tag:code,
+
+            status:isMatch
+            ? "OK"
+            : "ERROR",
+
+            time:new Date()
+            .toLocaleTimeString()
+        });
+
+        allPO.push(currentWork);
+
+        if(isMatch){
+
+            resultText.innerHTML = `
+                ✅ ${currentWork}
+            `;
+
+            navigator.vibrate?.(60);
+
+        }else{
+
+            resultText.innerHTML = `
+                ❌ ${currentWork}
+                ≠
+                ${code}
+            `;
+
+            navigator.vibrate?.(
+                [150,80,150]
+            );
+        }
+
+        currentWork = null;
+
+        statusText.innerHTML =
+        "รอยิงใบงาน";
+    }
+});
+
+/* flash */
+
+document.getElementById("flashBtn")
+.addEventListener("click",()=>{
+
+    try{
+
+        const track =
+        currentStream
+        .getVideoTracks()[0];
+
+        flashOn = !flashOn;
+
+        track.applyConstraints({
+
+            advanced:[
+                {
+                    torch:flashOn
+                }
+            ]
+        });
+
+    }catch(err){
+
+        alert("มือถือไม่รองรับแฟลช");
+    }
+});
+
+/* summary */
+
+document.getElementById("summaryBtn")
+.addEventListener("click",()=>{
+
+    document.getElementById(
+        "summaryModal"
+    ).style.display = "block";
+
+    const okCount =
+    scanResults.filter(
+        x=>x.status==="OK"
+    ).length;
+
+    const errorCount =
+    scanResults.filter(
+        x=>x.status==="ERROR"
+    ).length;
+
+    document.getElementById(
+        "summaryStats"
+    ).innerHTML = `
+
+        <div class="card ok">
+            ✅ ถูกต้อง:
+            ${okCount}
+        </div>
+
+        <div class="card error">
+            ❌ ผิดพลาด:
+            ${errorCount}
+        </div>
+
+        <div class="card">
+            📦 จำนวนคู่:
+            ${scanResults.length}
+        </div>
+    `;
+
+    const errors =
+    scanResults.filter(
+        x=>x.status==="ERROR"
+    );
+
+    const errorList =
+    document.getElementById(
+        "errorList"
+    );
+
+    if(errors.length===0){
+
+        errorList.innerHTML = `
+            <div class="card ok">
+                ไม่พบข้อผิดพลาด
+            </div>
+        `;
+
+    }else{
+
+        errorList.innerHTML = "";
+
+        errors.forEach((e,index)=>{
+
+            errorList.innerHTML += `
+
+                <div class="card error">
+
+                    <b>
+                    คู่ที่ ${index+1}
+                    </b>
+
+                    <br><br>
+
+                    ใบงาน:
+                    ${e.work}
+
+                    <br>
+
+                    แท็ก:
+                    ${e.tag}
+
+                    <br><br>
+
+                    เวลา:
+                    ${e.time}
+
+                </div>
+            `;
+        });
+    }
+
+    document.getElementById(
+        "poList"
+    ).innerHTML = allPO
+    .map((po,index)=>
+        `${index+1}. ${po}`
+    )
+    .join("<br>");
+});
+
+function closeSummary(){
+
+    document.getElementById(
+        "summaryModal"
+    ).style.display = "none";
+}
+
+/* start */
+
+startCamera();
+
+</script>
+
+</body>
+</html>
